@@ -18,7 +18,7 @@
 <p align="center">
   <a href="https://tilthydrometer.com"><img src="https://raw.githubusercontent.com/juju35/ha-beer-card/main/images/tilt.png" alt="Tilt" height="48"></a>
   <a href="https://docs.rapt.io"><img src="https://raw.githubusercontent.com/juju35/ha-beer-card/main/images/rapt.png" alt="RAPT" height="48"></a>
-  <a href="https://plaato.io"><img src="https://raw.githubusercontent.com/juju35/ha-beer-card/main/images/plaato.png" alt="Plaato" height="48"></a>
+  <a href="https://plaato.ai"><img src="https://raw.githubusercontent.com/juju35/ha-beer-card/main/images/plaato.png" alt="Plaato" height="48"></a>
   <a href="https://brewfather.app"><img src="https://raw.githubusercontent.com/juju35/ha-beer-card/main/images/brewfather.png" alt="Brewfather" height="48"></a>
 </p>
 
