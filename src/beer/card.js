@@ -71,12 +71,38 @@ export class BeerCard extends HTMLElement {
   setConfig(config) {
     this._config = normalizeConfig(config);
     this._content = null;
+    this._hassSig = null;
+    this._found = null;
     if (this._config.zoom === false) this.open = false;
     this._render();
   }
 
+  _beerSources(h) {
+    const cfg = this._config;
+    if (Array.isArray(cfg.batches) && cfg.batches.length) {
+      return cfg.batches.flatMap((b) =>
+        b ? [b.gravity_entity, b.temperature_entity, b.battery_entity, b.og, b.fg, b.start, b.stage].filter((v) => typeof v === "string" && v.includes(".")) : [],
+      );
+    }
+    if (Array.isArray(cfg.entities) && cfg.entities.length) {
+      return cfg.entities.map((e) => (typeof e === "string" ? e : e?.entity)).filter(Boolean);
+    }
+    const now = Date.now();
+    if (!this._found || this._foundReg !== h?.entities || now - this._foundAt >= 5000) {
+      this._foundReg = h?.entities;
+      this._foundAt = now;
+      this._found = Object.keys(h?.states || {}).filter((id) => /(gravity|hydrometer|tilt|rapt|plaato|ispindel|ferment|beer)/i.test(id));
+    }
+    return this._found;
+  }
+
   set hass(hass) {
     this._hass = hass;
+    if (!this._config) return;
+    const ids = this._beerSources(hass);
+    const sig = [hass?.language, Boolean(hass?.themes?.darkMode), ...ids.map((id) => hass?.states?.[id])];
+    if (this._hassSig && sig.length === this._hassSig.length && sig.every((v, i) => v === this._hassSig[i])) return;
+    this._hassSig = sig;
     this._render();
   }
 
