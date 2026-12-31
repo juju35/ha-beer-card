@@ -23,5 +23,7 @@ npx jscpd .
 - `dist/` is never committed.
 - All 22 languages live in `src/beer/i18n/<lang>.js` and must stay in sync with `en.js`.
 - Follow the graphic charter: 10 px calm tiles, 40 px round tinted icon pastille, no filled buttons, 90 px illustrated header with textured ground bar, `_fill()` keeping `<ha-card>` intact.
+- Never show a made-up value: what neither a sensor nor the options give stays `null` in `model.js` and is left out or shown « — ». The curves come from the history (`history.js`), never from a formula.
+- Captures: `scripts/screenshots/list.mjs` lists them, the Screenshots workflow renders and commits them; each one is shown in the README, with its dark twin.
 - Use **Marketplace** wording in user-facing docs, never HACS.
 - Answer issues in the reporter's language.

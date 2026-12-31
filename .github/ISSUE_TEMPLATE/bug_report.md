@@ -27,7 +27,7 @@ If applicable, add screenshots to help explain your problem.
 - Marketplace version:
 - Card version:
 - Card (beer-card or beer-mini-card):
-- Observation source and attribute format:
+- Hydrometer and its integration (Tilt, RAPT Pill, Plaato, iSpindel…):
 
 **Card configuration:**
 ```yaml
