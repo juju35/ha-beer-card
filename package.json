@@ -16,7 +16,7 @@
     "check": "npm run build && node --check dist/beer-card.js",
     "test": "node --test test/*.test.mjs",
     "coverage": "node --test --experimental-test-coverage --test-coverage-include=\"report/assembled-*.mjs\" test/*.test.mjs",
-    "screenshots": "npm run build && node scripts/screenshots.mjs",
+    "screenshots": "npm run build && node scripts/screenshots/stills.mjs && node scripts/screenshots/animations.mjs",
     "pretest": "npm run build",
     "precoverage": "npm run build"
   },

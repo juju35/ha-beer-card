@@ -73,7 +73,7 @@ ha-card {
   align-items: center;
   gap: 10px;
   min-width: 0;
-  max-width: 62%;
+  max-width: 72%;
   padding-bottom: 6px;
 }
 .banner.plain .head { max-width: 100%; padding-bottom: 0; flex: 1; }
@@ -196,7 +196,7 @@ ha-card {
   border-radius: 999px;
   white-space: nowrap;
   flex: none;
-  color: var(--c, var(--accent));
+  color: color-mix(in srgb, var(--c, var(--accent)) 65%, var(--ink));
   background: color-mix(in srgb, var(--c, var(--accent)) 14%, transparent);
 }
 .kpi-label { font-size: 12px; color: var(--muted); }
@@ -210,6 +210,8 @@ ha-card {
 .curve-leg i { display: inline-block; width: 9px; height: 2.5px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
 .curve-svg, .spark-svg { width: 100%; height: auto; display: block; }
 .spark-svg { height: 28px; margin: 4px 0; }
+.curve { position: relative; }
+.curve-none { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; font-size: 12px; color: var(--muted); }
 
 /* ── Timeline (journal layout) ── */
 .tl-row { position: relative; display: flex; align-items: flex-start; justify-content: space-between; padding-top: 4px; }
@@ -220,8 +222,9 @@ ha-card {
           background: var(--card-background-color, #fff); border: 1.5px solid color-mix(in srgb, var(--ink) 22%, transparent); color: var(--muted); }
 .tl-step.done .tl-dot { border-color: var(--ok); color: var(--ok); }
 .tl-step.cur .tl-dot { border-color: var(--amber); border-width: 2px; color: var(--amber); }
+.tl-count { color: color-mix(in srgb, var(--amber) 65%, var(--ink)); }
 .tl-lbl { font-size: 11px; color: var(--muted); line-height: 1.2; }
-.tl-step.cur .tl-lbl { color: var(--amber); font-weight: 600; }
+.tl-step.cur .tl-lbl { color: color-mix(in srgb, var(--amber) 65%, var(--ink)); font-weight: 600; }
 
 /* ── Outline buttons only (no filled buttons anywhere) ── */
 button {

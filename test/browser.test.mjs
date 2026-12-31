@@ -10,7 +10,7 @@ const hasDist = existsSync(new URL("beer-card.js", distDir));
 let server;
 let baseUrl;
 const browser = hasDist
-  ? await chromium.launch({ headless: true, args: ["--disable-partial-raster"] }).catch((err) => {
+  ? await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH, args: ["--disable-partial-raster"] }).catch((err) => {
       if (process.env.CI) throw err;
       return null;
     })
@@ -45,8 +45,8 @@ after(async () => {
 const SAMPLE_CONFIG = {
   layout: "cellar",
   batches: [
-    { name: "IPA Citra", og: 1.062, fg: 1.012, gravity: 1.018, temperature: 19.4, day: 6, stage: "primary" },
-    { name: "Stout", og: 1.056, fg: 1.012, gravity: 1.012, temperature: 3.1, day: 14, stage: "conditioning" },
+    { name: "IPA Citra", og: 1.062, fg: 1.012, gravity: 1.018, temperature: 19.4, stage: "primary" },
+    { name: "Stout", og: 1.056, fg: 1.012, gravity: 1.012, temperature: 3.1, stage: "conditioning" },
   ],
 };
 
@@ -78,7 +78,7 @@ test("renders all 3 layouts, mini-card zoom, and preserves scroll & DOM on invis
     const baseCfg = {
       layout: "cellar",
       batches: [
-        { name: "IPA Citra", og: 1.062, fg: 1.012, gravity_entity: "sensor.beer_sg", temperature_entity: "sensor.beer_temp", day: 6, stage: "primary" },
+        { name: "IPA Citra", og: 1.062, fg: 1.012, gravity_entity: "sensor.beer_sg", temperature_entity: "sensor.beer_temp", stage: "primary" },
       ],
     };
     const makeHass = (sg) => ({
@@ -140,5 +140,92 @@ test("i18n async split loads French on demand and redraws", { skip: !browser && 
   }, SAMPLE_CONFIG);
 
   assert.ok(text.includes("En fermentation"), `expected French translation, got: ${text.slice(0, 120)}`);
+  await page.close();
+});
+
+test("shows what is known only, and keeps its place", { skip: !browser && "no Chromium" }, async () => {
+  const page = await browser.newPage({ viewport: { width: 500, height: 900 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(baseUrl);
+  await page.addScriptTag({ url: `${baseUrl}/beer-card.js` });
+  const out = await page.evaluate(async () => {
+    const root = document.getElementById("root");
+    const settle = () => new Promise((r) => setTimeout(r, 120));
+    const calls = [];
+    const now = Date.now();
+    const week = 7 * 86_400_000;
+    const hass = {
+      language: "en",
+      themes: { darkMode: false },
+      states: {
+        "sensor.tilt_gravity": { state: "1.018", attributes: { friendly_name: "Tilt Gravity", unit_of_measurement: "SG" } },
+        "sensor.tilt_temperature": { state: "68", attributes: { friendly_name: "Tilt Temperature", device_class: "temperature", unit_of_measurement: "°F" } },
+      },
+      callWS: async (msg) => {
+        calls.push(msg);
+        return { "sensor.tilt_gravity": [{ s: "1.050", lu: (now - week) / 1000 }, { s: "1.018", lu: (now - week / 2) / 1000 }] };
+      },
+    };
+    const mount = async (tag, config, h = hass) => {
+      const el = document.createElement(tag);
+      el.setConfig(config);
+      el.hass = h;
+      root.replaceChildren(el);
+      await settle();
+      return el;
+    };
+    const text = (el) => el.shadowRoot.querySelector("ha-card").textContent.replace(/\s+/g, " ");
+    const r = {};
+
+    let el = await mount("beer-card", {});
+    r.found = text(el);
+    r.lines = el.shadowRoot.querySelectorAll(".curve-svg polyline").length;
+    r.band = el.shadowRoot.querySelectorAll(".curve-svg rect").length;
+    r.calls = calls.length;
+    await mount("beer-card", {});
+    r.callsAfterSecond = calls.length;
+
+    const fixed = { batches: [{ name: "X", og: 1.06, gravity: "1.02", temperature: "19", temp_min: 5, temp_max: 30, stage: "primary" }, null] };
+    el = await mount("beer-card", fixed);
+    r.fixed = text(el);
+    r.noAbv = {};
+    for (const layout of ["cellar", "tanks", "journal"]) r.noAbv[layout] = text(await mount("beer-card", { ...fixed, layout, show_abv: false }));
+
+    el = await mount("beer-card", { ...fixed, layout: "journal" });
+    const fold = el.shadowRoot.querySelector("[data-fold]");
+    fold.focus();
+    fold.click();
+    r.focus = el.shadowRoot.activeElement?.dataset.fold;
+    r.open = el.shadowRoot.activeElement?.getAttribute("aria-expanded");
+
+    el = await mount("beer-mini-card", fixed);
+    const height = el.offsetHeight;
+    el.shadowRoot.querySelector(".zoom").click();
+    r.unfolded = el.offsetHeight > height;
+    el.remove();
+    root.append(el);
+    await settle();
+    r.foldedAgain = el.offsetHeight === height;
+
+    el = await mount("beer-card", fixed, { ...hass, locale: { number_format: "decimal_comma" } });
+    r.comma = text(el);
+    r.title = ((n) => n.scrollWidth <= n.clientWidth)(el.shadowRoot.querySelector(".name"));
+    return r;
+  });
+  assert.deepEqual(errors, []);
+  assert.match(out.found, /68\.0 °F/);
+  assert.doesNotMatch(out.found, /Day|°C|Alert|5\.6/);
+  assert.equal(out.lines, 1, "the gravity has a history, the temperature none");
+  assert.equal(out.band, 0, "no target, no band");
+  assert.equal(out.calls, 1);
+  assert.equal(out.callsAfterSecond, 1, "the cards share the history");
+  assert.match(out.fixed, /No history/);
+  for (const [layout, t] of Object.entries(out.noAbv)) assert.doesNotMatch(t, /ABV|5\.3 %/, layout);
+  assert.equal(out.focus, "journal-curve");
+  assert.equal(out.open, "true");
+  assert.ok(out.unfolded && out.foldedAgain);
+  assert.match(out.comma, /1,020/);
+  assert.ok(out.title, "the title is not cut");
   await page.close();
 });

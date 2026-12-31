@@ -16,7 +16,10 @@ export function zoomButton(open, t) {
   return `<button class="zoom" type="button" title="${label}" aria-label="${label}" aria-expanded="${open}">${svgPath(open ? BEER_ICONS.collapse : BEER_ICONS.expand)}</button>`;
 }
 
-export function beerScene({ layout, night, tone, animate, uid }) {
+// The light of a fermenter: the colour of its batch, off when it has none.
+const LED = { fermenting: "#f0a030", alert: "#ef4444", cold: "#38c2d6", ready: "#3fbf74", idle: "#6b7280" };
+
+export function beerScene({ layout, night, tone, tones = [tone], animate, uid }) {
   const id = (n) => `${uid}${n}`;
   const active = tone === "fermenting" || tone === "alert";
   const cold = tone === "cold";
@@ -29,9 +32,8 @@ export function beerScene({ layout, night, tone, animate, uid }) {
     const steelB = night ? "#7b8799" : "#e5ebf2";
     const steelC = night ? "#535f70" : "#b8c4d1";
     const steelD = night ? "#2c3440" : "#5c6673";
-    const led1 = active ? "#f0a030" : "#3fbf74";
-    const led2 = cold ? "#38c2d6" : "#3fbf74";
-    const pulse = animate && active ? `<animate attributeName="opacity" values="1;0.35;1" dur="1.6s" repeatCount="indefinite"/>` : "";
+    const led = (i) => LED[tones[i]] || LED.idle;
+    const pulse = (i) => (animate && (tones[i] === "fermenting" || tones[i] === "alert") ? `<animate attributeName="opacity" values="1;0.35;1" dur="1.5s" repeatCount="indefinite"/>` : "");
     return `<svg class="scene" viewBox="0 0 520 90" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
       <defs>
         <pattern id="${id("bt")}" width="16" height="8" patternUnits="userSpaceOnUse">
@@ -46,9 +48,9 @@ export function beerScene({ layout, night, tone, animate, uid }) {
       <rect y="54" width="520" height="28" fill="${wainscot}"/>
       <line x1="0" y1="54" x2="520" y2="54" stroke="${night ? "#303c4d" : "#b6c2cf"}" stroke-width="1"/>
       <rect x="290" y="16" width="230" height="4" fill="${pipe}"/>
-      <rect x="368" y="16" width="3" height="16" fill="${pipe}"/>
-      <rect x="444" y="16" width="3" height="16" fill="${pipe}"/>
-      <g transform="translate(342,20)">
+      <rect x="400" y="16" width="3" height="16" fill="${pipe}"/>
+      <rect x="466" y="16" width="3" height="16" fill="${pipe}"/>
+      <g transform="translate(374,20)">
         <ellipse cx="28" cy="61" rx="22" ry="2.5" fill="rgba(0,0,0,0.22)"/>
         <rect x="11" y="42" width="3.5" height="19" fill="#525d6b"/>
         <rect x="41.5" y="42" width="3.5" height="19" fill="#525d6b"/>
@@ -57,18 +59,18 @@ export function beerScene({ layout, night, tone, animate, uid }) {
         <circle cx="15" cy="14" r="1" fill="#4f5966"/><circle cx="28" cy="14" r="1" fill="#4f5966"/><circle cx="41" cy="14" r="1" fill="#4f5966"/>
         <line x1="10" y1="32" x2="46" y2="32" stroke="rgba(0,0,0,0.18)" stroke-width="1"/>
         <rect x="19" y="21" width="18" height="9" rx="1.5" fill="#182028"/>
-        <circle cx="23" cy="25.5" r="2" fill="${led1}">${pulse}</circle>
+        <circle cx="23" cy="25.5" r="2" fill="${led(0)}">${pulse(0)}</circle>
         <rect x="27" y="24" width="7" height="3" rx=".5" fill="#fbbf24"/>
         <rect x="27" y="42" width="2" height="10" fill="#d97706"/>
       </g>
-      <g transform="translate(418,16)">
+      <g transform="translate(438,16)">
         <ellipse cx="30" cy="65" rx="24" ry="2.5" fill="rgba(0,0,0,0.24)"/>
         <rect x="12" y="45" width="3.5" height="20" fill="#525d6b"/>
         <rect x="44.5" y="45" width="3.5" height="20" fill="#525d6b"/>
         <path d="M10 13 L50 13 L50 42 L32 60 L28 60 L10 42 Z" fill="url(#${id("bs")})" stroke="#687482" stroke-width=".9"/>
         <path d="M10 13 Q30 4 50 13 Z" fill="#8b97a6"/>
         <rect x="20" y="23" width="20" height="9" rx="1.5" fill="#182028"/>
-        <circle cx="24" cy="27.5" r="2" fill="${led2}"/>
+        <circle cx="24" cy="27.5" r="2" fill="${led(1)}">${pulse(1)}</circle>
         <rect x="29" y="26" width="8" height="3" rx=".5" fill="#67e8f9"/>
         <rect x="30" y="54" width="12" height="2.5" rx="1" fill="#0b8ba0"/>
       </g>
@@ -82,10 +84,12 @@ export function beerScene({ layout, night, tone, animate, uid }) {
     const winFrame = night ? "#4d443a" : "#b89f80";
     const skyA = night ? "#0f172a" : "#87b8e6";
     const skyB = night ? "#1e293b" : "#dcebfa";
+    const paper = night ? "#b9b09c" : "#fbf6ea";
+    const paperShade = night ? "#a89f8c" : "#efe7d3";
     const hills = night ? "#1b2a1e" : "#7aa66a";
     const celest = night
-      ? `<circle cx="372" cy="21" r="5.5" fill="#e2e8f0"/><circle cx="322" cy="18" r="1" fill="#e2e8f0"/><circle cx="338" cy="26" r="1" fill="#cbd5e1"/>`
-      : `<circle cx="374" cy="20" r="6" fill="#fde047"/>`;
+      ? `<circle cx="380" cy="18" r="5" fill="#e2e8f0"/><circle cx="330" cy="15" r="1" fill="#e2e8f0"/><circle cx="346" cy="22" r="1" fill="#cbd5e1"/>`
+      : `<circle cx="381" cy="18" r="6" fill="#fde047"/>`;
     return `<svg class="scene" viewBox="0 0 520 90" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
       <defs>
         <linearGradient id="${id("cs")}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${skyA}"/><stop offset="1" stop-color="${skyB}"/></linearGradient>
@@ -99,16 +103,21 @@ export function beerScene({ layout, night, tone, animate, uid }) {
         </linearGradient>
       </defs>
       <rect width="520" height="82" fill="${wall}"/>
-      <rect x="306" y="8" width="90" height="54" rx="2" fill="url(#${id("cs")})" stroke="${winFrame}" stroke-width="2.5"/>
+      <rect x="318" y="6" width="82" height="44" rx="2" fill="url(#${id("cs")})" stroke="${winFrame}" stroke-width="2.5"/>
       ${celest}
-      <path d="M308 52 Q328 38 352 46 Q375 35 394 49 L394 60 L308 60 Z" fill="${hills}"/>
-      <line x1="351" y1="8" x2="351" y2="62" stroke="${winFrame}" stroke-width="2"/>
-      <line x1="306" y1="35" x2="396" y2="35" stroke="${winFrame}" stroke-width="2"/>
-      <rect x="302" y="61" width="98" height="4" fill="${night ? "#3a332b" : "#c7b090"}"/>
-      <g transform="translate(320,63)">
-        <polygon points="0,16 32,12 64,16 58,19 32,16 6,19" fill="#5c4028"/>
-        <polygon points="2,15 32,11 32,16 6,18" fill="#f7f1e3"/>
-        <polygon points="62,15 32,11 32,16 58,18" fill="#ede4ce"/>
+      <path d="M319 42 Q336 30 358 37 Q380 27 399 39 L399 49 L319 49 Z" fill="${hills}"/>
+      <line x1="359" y1="6" x2="359" y2="50" stroke="${winFrame}" stroke-width="2"/>
+      <line x1="318" y1="28" x2="400" y2="28" stroke="${winFrame}" stroke-width="2"/>
+      <rect x="314" y="50" width="90" height="4" fill="${night ? "#3a332b" : "#c7b090"}"/>
+      <g transform="translate(338,48)">
+        <ellipse cx="33" cy="34" rx="33" ry="2" fill="rgba(0,0,0,0.22)"/>
+        <path d="M1 5 L33 8 L65 5 L65 33 L33 34.5 L1 33 Z" fill="#5c4028"/>
+        <path d="M3 3 Q19 1 33 6 L33 33 Q19 28 3 31 Z" fill="${paper}"/>
+        <path d="M63 3 Q47 1 33 6 L33 33 Q47 28 63 31 Z" fill="${paperShade}"/>
+        <path d="M33 6 L33 33" stroke="rgba(0,0,0,0.25)" stroke-width="1"/>
+        <path d="M8 8.5 Q18 7 28 10 M8 13 Q18 11.5 28 14.5 M8 17.5 Q18 16 28 19 M8 22 Q15 21 22 22.5" fill="none" stroke="#8a7a63" stroke-width="1.1" stroke-linecap="round"/>
+        <path d="M39 25 L39 10 M39 25 L58 22.5" fill="none" stroke="#8a7a63" stroke-width=".9"/>
+        <path d="M40 11 Q44 19 50 20.5 T58 21" fill="none" stroke="#d97706" stroke-width="1.5" stroke-linecap="round"/>
       </g>
       <g transform="translate(414,14)">
         <ellipse cx="14" cy="68" rx="13" ry="2.2" fill="rgba(0,0,0,0.24)"/>
@@ -133,7 +142,7 @@ export function beerScene({ layout, night, tone, animate, uid }) {
   // Default: "cellar" (brick wall + shelf + bottles + wall thermometer + carboy with krausen & animated CO2 bubbles + plank floor)
   const bubbleAnim = (delay) =>
     animate && active
-      ? `<animateTransform attributeName="transform" type="translate" values="0 0;0 -9" dur="1.8s" begin="${delay}s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.9;0" dur="1.8s" begin="${delay}s" repeatCount="indefinite"/>`
+      ? `<animateTransform attributeName="transform" type="translate" values="0 0;0 -9" dur="1.5s" begin="${delay}s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.9;0" dur="1.5s" begin="${delay}s" repeatCount="indefinite"/>`
       : "";
   return `<svg class="scene" viewBox="0 0 520 90" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
     <defs>
@@ -154,10 +163,10 @@ export function beerScene({ layout, night, tone, animate, uid }) {
       </linearGradient>
     </defs>
     <rect width="520" height="82" fill="url(#${id("ab")})"/>
-    ${night ? `<rect x="305" y="11" width="26" height="4" rx="1" fill="#6d5634"/><rect x="310" y="15" width="16" height="2.5" fill="#e5b869"/><polygon points="306,17.5 330,17.5 362,82 276,82" fill="#e5b869" fill-opacity="0.06"/>` : ""}
-    <rect x="295" y="56" width="130" height="4" fill="${night ? "#46311f" : "#8b5e34"}"/>
-    <g transform="translate(306,33)"><rect x="2" y="8" width="11" height="15" rx="2" fill="#6b3410"/><rect x="5" y="0" width="5" height="9" fill="#6b3410"/><rect x="3" y="13" width="9" height="6" fill="${night ? "#9a8f7a" : "#f5ecd7"}"/></g>
-    <g transform="translate(324,35)"><rect x="2" y="6" width="11" height="15" rx="2" fill="#3f5d2c"/><rect x="5" y="0" width="5" height="7" fill="#3f5d2c"/><rect x="3" y="11" width="9" height="6" fill="${night ? "#9a8f7a" : "#f5ecd7"}"/></g>
+    ${night ? `<rect x="353" y="11" width="26" height="4" rx="1" fill="#6d5634"/><rect x="358" y="15" width="16" height="2.5" fill="#e5b869"/><polygon points="354,17.5 378,17.5 410,82 324,82" fill="#e5b869" fill-opacity="0.06"/>` : ""}
+    <rect x="340" y="56" width="85" height="4" fill="${night ? "#46311f" : "#8b5e34"}"/>
+    <g transform="translate(350,33)"><rect x="2" y="8" width="11" height="15" rx="2" fill="#6b3410"/><rect x="5" y="0" width="5" height="9" fill="#6b3410"/><rect x="3" y="13" width="9" height="6" fill="${night ? "#9a8f7a" : "#f5ecd7"}"/></g>
+    <g transform="translate(368,35)"><rect x="2" y="6" width="11" height="15" rx="2" fill="#3f5d2c"/><rect x="5" y="0" width="5" height="7" fill="#3f5d2c"/><rect x="3" y="11" width="9" height="6" fill="${night ? "#9a8f7a" : "#f5ecd7"}"/></g>
     <rect x="394" y="20" width="10" height="29" rx="5" fill="${night ? "#2c313a" : "#f7f4ee"}" stroke="${night ? "#525a66" : "#9b8d7a"}" stroke-width="1"/>
     <rect x="398" y="28" width="2" height="14" fill="${tone === "alert" ? "#ef4444" : "#c9332b"}"/>
     <circle cx="399" cy="43" r="3" fill="${tone === "alert" ? "#ef4444" : "#c9332b"}"/>
@@ -166,7 +175,7 @@ export function beerScene({ layout, night, tone, animate, uid }) {
       <path d="M22 14 L22 24 C10 28 4 38 4 50 L4 66 C4 71 9 74 15 74 L43 74 C49 74 54 71 54 66 L54 50 C54 38 48 28 36 24 L36 14 Z" fill="url(#${id("ao")})" stroke="rgba(255,255,255,0.45)" stroke-width="1.2"/>
       <path d="M7 42 Q15 37 22 40 Q30 35 39 40 Q47 37 51 42 L51 35 Q43 29 29 29 Q15 29 7 35 Z" fill="#f7ebd0"/>
       <path d="M11 45 L11 66" stroke="rgba(255,255,255,0.45)" stroke-width="2.5" stroke-linecap="round"/>
-      ${active ? `<circle cx="22" cy="60" r="1.4" fill="#fde68a">${bubbleAnim(0)}</circle><circle cx="32" cy="64" r="1.2" fill="#fde68a">${bubbleAnim(0.6)}</circle><circle cx="40" cy="58" r="1.6" fill="#fde68a">${bubbleAnim(1.2)}</circle>` : ""}
+      ${active ? `<circle cx="22" cy="60" r="1.4" fill="#fde68a">${bubbleAnim(0)}</circle><circle cx="32" cy="64" r="1.2" fill="#fde68a">${bubbleAnim(0.5)}</circle><circle cx="40" cy="58" r="1.6" fill="#fde68a">${bubbleAnim(1)}</circle>` : ""}
       <rect x="38" y="47" width="11" height="19" rx="1.5" fill="#1e242c"/>
       <rect x="40" y="54" width="7" height="3" fill="${cold ? "#38c2d6" : "#22c55e"}"/>
       <polygon points="21,15 37,15 35,10 23,10" fill="#a8a29e"/>

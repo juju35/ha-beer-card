@@ -1,9 +1,8 @@
 import { BEER_ICONS, beerScene, svgPath, zoomButton } from "./scene.js";
 import { BEER_CSS } from "./styles.js";
-import { cardSummary, discoverBatches, formatGravity, normalizeConfig } from "./model.js";
+import { BREW_STAGES, cardSummary, discoverBatches, gravityIn, normalizeConfig, statusKey, toSg } from "./model.js";
+import { ensureHistory, historyOf, historyPoints, unwatchHistory, watchHistory } from "./history.js";
 import { STRINGS } from "./i18n/strings.js";
-
-const STAGE_ORDER = ["brewing", "primary", "dry_hop", "conditioning", "ready"];
 
 export const beerWords = (h) => STRINGS[h?.language] || STRINGS[h?.language?.split("-")[0]] || STRINGS.en;
 
@@ -15,20 +14,34 @@ const esc = (v) =>
     .replaceAll('"', "&quot;");
 
 let uidSeq = 0;
+const REDUCED = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+
+// The number format of the user's profile, or the one of the language.
+const NUMBER_LOCALES = { comma_decimal: "en-US", decimal_comma: "de", space_comma: "fr", none: "en-US" };
+const numberLocale = (hass) => {
+  const f = hass?.locale?.number_format;
+  if (f === "system") return undefined;
+  return NUMBER_LOCALES[f] || hass?.language || "en";
+};
+
+const share = (v, lo, hi) => (v - lo) / Math.max(1e-6, hi - lo);
 
 export class BeerCard extends HTMLElement {
-  static getStubConfig() {
+  // What the sensors already give, or an example to fill in.
+  static getStubConfig(hass) {
+    if (discoverBatches(hass).length) return { layout: "cellar" };
+    const start = new Date(Date.now() - 5 * 86_400_000);
+    const two = (n) => String(n).padStart(2, "0");
     return {
       layout: "cellar",
       batches: [
         {
           name: "IPA Citra",
-          style: "IPA",
           og: 1.062,
           fg: 1.012,
           gravity: 1.018,
           temperature: 19.4,
-          day: 6,
+          start: `${start.getFullYear()}-${two(start.getMonth() + 1)}-${two(start.getDate())}`,
           stage: "primary",
         },
       ],
@@ -78,14 +91,30 @@ export class BeerCard extends HTMLElement {
 
   connectedCallback() {
     document.addEventListener("click", this._onOutside);
+    // The day of a batch, and its history asked again.
     this._timer = setInterval(() => this._render(), 60_000);
+    watchHistory(this);
+    if (typeof IntersectionObserver === "function") {
+      this._io = new IntersectionObserver((entries) => {
+        this._visible = entries.at(-1).isIntersecting;
+        if (this._visible) this._render();
+      });
+      this._io.observe(this);
+    } else this._visible = true;
     this._render();
   }
 
+  // Back on the page, the card is folded again.
   disconnectedCallback() {
     document.removeEventListener("click", this._onOutside);
     clearInterval(this._timer);
     this._timer = null;
+    unwatchHistory(this);
+    this._io?.disconnect();
+    this._io = null;
+    this._visible = false;
+    this.open = false;
+    this._openFolds.clear();
   }
 
   _fill(className, html) {
@@ -99,8 +128,15 @@ export class BeerCard extends HTMLElement {
       card.addEventListener("click", (ev) => this._onClick(ev));
       return true;
     }
+    // The buttons are written again: the one that had the focus gets it back.
+    const focused = this.shadowRoot.activeElement;
+    const key = focused && ["fold", "batch"].find((k) => focused.dataset[k] != null);
+    const value = key && focused.dataset[key];
+    const zoom = focused?.classList.contains("zoom");
     card.className = className;
     card.innerHTML = html;
+    if (zoom) card.querySelector(".zoom")?.focus({ preventScroll: true });
+    else if (key) [...card.querySelectorAll(`[data-${key}]`)].find((el) => el.dataset[key] === value)?.focus({ preventScroll: true });
     return true;
   }
 
@@ -110,7 +146,6 @@ export class BeerCard extends HTMLElement {
       ev.stopPropagation();
       this.open = !this.open;
       this._render();
-      if (ev.detail === 0) this.shadowRoot.querySelector(".zoom")?.focus({ preventScroll: true });
       return;
     }
     const fold = ev.target.closest("[data-fold]");
@@ -128,10 +163,6 @@ export class BeerCard extends HTMLElement {
     }
   }
 
-  _lang() {
-    return this._hass?.language || "en";
-  }
-
   _t(key, vars) {
     const w = beerWords(this._hass);
     let str = w[key] ?? STRINGS.en[key] ?? key;
@@ -141,160 +172,202 @@ export class BeerCard extends HTMLElement {
     return str;
   }
 
-  _plural(count, oneKey, otherKey) {
-    const rule = new Intl.PluralRules(this._lang()).select(count);
-    const tpl = this._t(rule === "one" ? oneKey : otherKey, { count });
-    return tpl;
+  _num(v, digits) {
+    // No « -0 »
+    const n = Number(v.toFixed(digits)) + 0;
+    return n.toLocaleString(numberLocale(this._hass), { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false });
   }
 
-  _curveSvg(batch) {
-    const gh = batch.gravityHistory;
-    const th = batch.tempHistory;
-    const gMin = Math.min(...gh, batch.fg) - 0.002;
-    const gMax = Math.max(...gh, batch.og) + 0.002;
-    const tMin = Math.min(...th, batch.tempMin) - 1;
-    const tMax = Math.max(...th, batch.tempMax) + 1;
-    const pts = (arr, lo, hi) =>
-      arr
-        .map((v, i) => {
-          const x = 6 + (i / Math.max(1, arr.length - 1)) * 448;
-          const y = 70 - ((v - lo) / Math.max(0.001, hi - lo)) * 58;
-          return `${x.toFixed(1)},${y.toFixed(1)}`;
-        })
-        .join(" ");
-    const gPts = pts(gh, gMin, gMax);
-    const tPts = pts(th, tMin, tMax);
-    const gLast = gPts.split(" ").pop().split(",");
-    const tLast = tPts.split(" ").pop().split(",");
-    return `<svg class="curve-svg" viewBox="0 0 460 84" aria-hidden="true">
-      <rect x="0" y="24" width="460" height="22" fill="var(--ok)" fill-opacity="0.09"/>
-      <polyline points="${gPts}" fill="none" stroke="var(--amber)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="${gLast[0]}" cy="${gLast[1]}" r="3.2" fill="var(--amber)"/>
-      <polyline points="${tPts}" fill="none" stroke="var(--cyan)" stroke-width="1.8" stroke-dasharray="4 2" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="${tLast[0]}" cy="${tLast[1]}" r="2.8" fill="var(--cyan)"/>
-    </svg>`;
+  _gravity(sg) {
+    const unit = this._config.unit_gravity;
+    const v = gravityIn(sg, unit);
+    if (v == null) return "—";
+    return unit === "sg" ? this._num(v, 3) : `${this._num(v, 1)} ${unit === "plato" ? "°P" : "°Bx"}`;
   }
 
-  _sparkSvg(arr, color) {
-    const lo = Math.min(...arr) - 0.001;
-    const hi = Math.max(...arr) + 0.001;
-    const pts = arr
-      .map((v, i) => {
-        const x = 2 + (i / Math.max(1, arr.length - 1)) * 176;
-        const y = 24 - ((v - lo) / Math.max(0.001, hi - lo)) * 20;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(" ");
-    return `<svg class="spark-svg" viewBox="0 0 180 28" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  _temp(v, unit) {
+    return v == null ? "—" : `${this._num(v, 1)} ${unit}`;
+  }
+
+  _percent(v, digits = 1) {
+    return v == null ? "—" : `${this._num(v, digits)} %`;
+  }
+
+  // The temperature wanted, as far as it is known.
+  _range(b) {
+    const n = (v) => this._num(v, Number.isInteger(v) ? 0 : 1);
+    if (b.tempMin != null && b.tempMax != null) return `${n(b.tempMin)}–${n(b.tempMax)} ${b.tempUnit}`;
+    if (b.tempMin != null) return `≥ ${n(b.tempMin)} ${b.tempUnit}`;
+    return b.tempMax != null ? `≤ ${n(b.tempMax)} ${b.tempUnit}` : "";
+  }
+
+  _stage(b) {
+    return this._t(b.stage ? `stage_${b.stage}` : statusKey(b));
+  }
+
+  _day(b) {
+    return b.day == null ? "" : this._t("day", { count: b.day });
+  }
+
+  // The readings of the last 7 days: null while they load, empty when there are none.
+  _history(b) {
+    const ids = [b.gravityEntity, b.tempEntity].filter(Boolean);
+    if (this._visible && this._hass) ensureHistory(this._hass, ids);
+    const points = (id, key, convert) => (id ? historyPoints(historyOf(id), key, convert) : []);
+    const number = (v) => (v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+    return {
+      gravity: points(b.gravityEntity, `sg|${b.gravityUnit}`, (v) => toSg(v, b.gravityUnit)),
+      temperature: points(b.tempEntity, "number", number),
+    };
+  }
+
+  _curveSvg(b) {
+    const { gravity, temperature } = this._history(b);
+    const g = gravity || [];
+    const t = temperature || [];
+    const loading = !gravity || !temperature;
+    const line = (pts, lo, hi) => pts.map(([x, v]) => `${(6 + x * 448).toFixed(1)},${(72 - share(v, lo, hi) * 60).toFixed(1)}`);
+    const draw = (coords, color, width, dash) => {
+      if (!coords.length) return "";
+      const [x, y] = coords.at(-1).split(",");
+      return `<polyline points="${coords.join(" ")}" fill="none" stroke="var(${color})" stroke-width="${width}"${dash} stroke-linecap="round" stroke-linejoin="round"/><circle cx="${x}" cy="${y}" r="3" fill="var(${color})"/>`;
+    };
+    const span = (values, margin) => [Math.min(...values) - margin, Math.max(...values) + margin];
+    const [gLo, gHi] = span([...g.map((p) => p[1]), ...(b.fg != null && g.length ? [b.fg] : [])], 0.002);
+    const [tLo, tHi] = span([...t.map((p) => p[1]), ...[b.tempMin, b.tempMax].filter((v) => v != null)], 1);
+    let band = "";
+    if (t.length && (b.tempMin != null || b.tempMax != null)) {
+      const y = (v) => 72 - share(v, tLo, tHi) * 60;
+      const top = b.tempMax == null ? 6 : y(b.tempMax);
+      const bottom = b.tempMin == null ? 78 : y(b.tempMin);
+      band = `<rect x="0" y="${top.toFixed(1)}" width="460" height="${Math.max(1, bottom - top).toFixed(1)}" fill="var(--ok)" fill-opacity="0.09"/>`;
+    }
+    const none = !loading && !g.length && !t.length;
+    return `<div class="curve">
+      <svg class="curve-svg" viewBox="0 0 460 84" aria-hidden="true">${band}${draw(line(g, gLo, gHi), "--amber", 2.2, "")}${draw(line(t, tLo, tHi), "--cyan", 1.8, ' stroke-dasharray="4 2"')}</svg>
+      ${none ? `<div class="curve-none">${esc(this._t("no_history"))}</div>` : ""}
+    </div>`;
+  }
+
+  _curveHead() {
+    return `<span class="curve-leg"><span><i style="background:var(--amber)"></i>${esc(this._t("gravity"))}</span><span><i style="background:var(--cyan)"></i>${esc(this._t("temperature"))}</span></span>`;
+  }
+
+  _sparkSvg(b) {
+    const pts = this._history(b).gravity || [];
+    const values = pts.map((p) => p[1]);
+    const lo = Math.min(...values) - 0.001;
+    const hi = Math.max(...values) + 0.001;
+    const coords = pts.map(([x, v]) => `${(2 + x * 176).toFixed(1)},${(24 - share(v, lo, hi) * 20).toFixed(1)}`).join(" ");
+    return `<svg class="spark-svg" viewBox="0 0 180 28" preserveAspectRatio="none" aria-hidden="true">${coords ? `<polyline points="${coords}" fill="none" stroke="var(--c)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/>` : ""}</svg>`;
+  }
+
+  _kpi(label, value, sub, accent = "") {
+    return `<div class="tile"><div class="kpi-label">${esc(label)}</div><div class="kpi-val${accent}">${esc(value)}</div><div class="kpi-sub">${esc(sub) || "&nbsp;"}</div></div>`;
+  }
+
+  _abvKpi(b, sub) {
+    return this._config.show_abv ? this._kpi(this._t("abv_est"), this._percent(b.abv), sub, " accent") : "";
+  }
+
+  _batchTile(b) {
+    const pct = b.progress;
+    const badge = [this._stage(b), pct == null ? "" : this._percent(pct, 0)].filter(Boolean).join(" · ");
+    const gravity = b.og == null ? this._gravity(b.gravity) : `${this._gravity(b.og)} → ${this._gravity(b.gravity)}`;
+    const sub = [gravity, b.temperature == null ? "" : this._temp(b.temperature, b.tempUnit), this._day(b)].filter(Boolean).join(" · ");
+    return `<div class="tile tone-${b.tone}">
+      <div class="tile-row">
+        <div class="tile-icon">${svgPath(BEER_ICONS.flask)}</div>
+        <div class="tile-main">
+          <div class="tile-top"><span class="tile-name">${esc(b.name)}</span><span class="sbadge">${esc(badge)}</span></div>
+          <div class="tile-sub">${esc(sub)}</div>
+          ${pct == null ? "" : `<div class="prog"><span style="width:${pct}%"></span></div>`}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  _fold(key, label, content) {
+    const open = this._openFolds.has(key);
+    return `<button type="button" class="fold-btn" data-fold="${key}" aria-expanded="${open}"><span>${esc(label)}</span>${svgPath(BEER_ICONS.chevron)}</button>${open ? content() : ""}`;
   }
 
   _cellarBody(batches, primary, cfg) {
-    if (!primary) return `<div class="empty">${esc(this._t("empty"))}</div>`;
-    const u = cfg.unit_gravity;
-    const kpis = `<div class="kpis">
-      ${cfg.show_abv ? `<div class="tile"><div class="kpi-label">${esc(this._t("abv_est"))}</div><div class="kpi-val accent">${primary.abv != null ? `${primary.abv.toFixed(1)} %` : "—"}</div><div class="kpi-sub">${esc(this._t("target"))} ${primary.targetAbv != null ? `${primary.targetAbv.toFixed(1)} %` : "—"}</div></div>` : ""}
-      <div class="tile"><div class="kpi-label">${esc(this._t("gravity"))}</div><div class="kpi-val">${esc(formatGravity(primary.gravity, u))}</div><div class="kpi-sub">${esc(this._t("og"))} ${esc(formatGravity(primary.og, u))}</div></div>
-      <div class="tile"><div class="kpi-label">${esc(this._t("temperature"))}</div><div class="kpi-val">${primary.temperature != null ? `${primary.temperature.toFixed(1)} °C` : "—"}</div><div class="kpi-sub">${primary.tempMin}–${primary.tempMax} °C</div></div>
+    const target = primary.targetAbv == null ? "" : `${this._t("target")} ${this._percent(primary.targetAbv)}`;
+    const og = primary.og == null ? "" : `${this._t("og")} ${this._gravity(primary.og)}`;
+    const kpis = `<div class="kpis${cfg.show_abv ? "" : " two"}">
+      ${this._abvKpi(primary, target)}
+      ${this._kpi(this._t("gravity"), this._gravity(primary.gravity), og)}
+      ${this._kpi(this._t("temperature"), this._temp(primary.temperature, primary.tempUnit), this._range(primary))}
     </div>`;
-    const curve = cfg.show_curve
-      ? `<div class="tile">
-          <div class="curve-head"><strong>${esc(this._t("curve_7d"))}</strong><span class="curve-leg"><span><i style="background:var(--amber)"></i>${esc(this._t("gravity"))}</span><span><i style="background:var(--cyan)"></i>${esc(this._t("temperature"))}</span></span></div>
-          ${this._curveSvg(primary)}
-        </div>`
-      : "";
-    const list = cfg.show_batches
-      ? `<div class="list">${batches
-          .map((b) => {
-            const pct = b.progress ?? 0;
-            const stageTxt = this._t(`stage_${b.stage}`);
-            return `<div class="tile tone-${b.tone}">
-              <div class="tile-row">
-                <div class="tile-icon">${svgPath(BEER_ICONS.flask)}</div>
-                <div class="tile-main">
-                  <div class="tile-top"><span class="tile-name">${esc(b.name)}</span><span class="sbadge">${esc(stageTxt)} · ${pct} %</span></div>
-                  <div class="tile-sub">${esc(formatGravity(b.og, u))} → ${esc(formatGravity(b.gravity, u))}${b.temperature != null ? ` · ${b.temperature.toFixed(1)} °C` : ""}</div>
-                  <div class="prog"><span style="width:${pct}%"></span></div>
-                </div>
-              </div>
-            </div>`;
-          })
-          .join("")}</div>`
-      : "";
+    const curve = cfg.show_curve ? `<div class="tile"><div class="curve-head"><strong>${esc(this._t("curve_7d"))}</strong>${this._curveHead()}</div>${this._curveSvg(primary)}</div>` : "";
+    const list = cfg.show_batches ? `<div class="list">${batches.map((b) => this._batchTile(b)).join("")}</div>` : "";
     return `${kpis}${curve}${list}`;
   }
 
   _tanksBody(batches, primary, cfg) {
-    if (!batches.length) return `<div class="empty">${esc(this._t("empty"))}</div>`;
-    const u = cfg.unit_gravity;
     const selected = batches.find((b) => b.id === this._selectedId) || primary;
-    const grid = `<div class="grid">${batches
-      .map((b) => {
-        const sel = selected && b.id === selected.id;
-        return `<button type="button" class="tile tile-btn tone-${b.tone}${sel ? " selected" : ""}" data-batch="${esc(b.id)}">
-          <div class="tile-top"><span class="tile-name">${esc(b.name)}</span><span class="sbadge">${esc(this._plural(b.day, "day_one", "day_other"))}</span></div>
-          <div class="tile-sub">${esc(this._t(`stage_${b.stage}`))}</div>
-          <div class="kv"><strong>${esc(formatGravity(b.gravity, u))}</strong><span>${b.temperature != null ? `${b.temperature.toFixed(1)} °C` : "—"}</span></div>
-          ${this._sparkSvg(b.gravityHistory, "var(--c)")}
-          ${cfg.show_abv ? `<div class="kpi-sub">${esc(this._t("abv_est"))} <strong>${b.abv != null ? `${b.abv.toFixed(1)} %` : "—"}</strong></div>` : ""}
+    const tank = (b) => `<button type="button" class="tile tile-btn tone-${b.tone}${b.id === selected.id ? " selected" : ""}" data-batch="${esc(b.id)}" aria-pressed="${b.id === selected.id}">
+          <div class="tile-top"><span class="tile-name">${esc(b.name)}</span><span class="sbadge">${esc(this._day(b) || this._stage(b))}</span></div>
+          <div class="tile-sub">${esc(this._stage(b))}</div>
+          <div class="kv"><strong>${esc(this._gravity(b.gravity))}</strong><span>${esc(this._temp(b.temperature, b.tempUnit))}</span></div>
+          ${cfg.show_curve ? this._sparkSvg(b) : ""}
+          ${cfg.show_abv ? `<div class="kpi-sub">${esc(this._t("abv_est"))} <strong>${esc(this._percent(b.abv))}</strong></div>` : ""}
         </button>`;
-      })
-      .join("")}</div>`;
-    const open = this._openFolds.has("tank-detail");
-    const detail = selected
-      ? `<button type="button" class="fold-btn" data-fold="tank-detail" aria-expanded="${open}"><span>${esc(selected.name)}</span>${svgPath(BEER_ICONS.chevron)}</button>
-         ${
-           open
-             ? `<div class="tile">
-                 <div class="kv"><span>${esc(this._t("og"))} → ${esc(this._t("gravity"))} → ${esc(this._t("target"))}</span><strong>${esc(formatGravity(selected.og, u))} → ${esc(formatGravity(selected.gravity, u))} → ${esc(formatGravity(selected.fg, u))}</strong></div>
-                 <div class="kv"><span>${esc(this._t("attenuation"))}</span><strong>${selected.attenuation != null ? `${selected.attenuation} %` : "—"}</strong></div>
-                 ${selected.battery != null ? `<div class="kv"><span>${esc(this._t("battery"))}</span><strong>${Math.round(selected.battery)} %</strong></div>` : ""}
-               </div>`
-             : ""
-         }`
-      : "";
-    return `${grid}${detail}`;
+    const shown = cfg.show_batches ? batches : [selected];
+    const row = (label, value) => `<div class="kv"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`;
+    const range = this._range(selected);
+    const detail = () => `<div class="tile">
+        ${row(`${this._t("og")} → ${this._t("gravity")} → ${this._t("target")}`, [selected.og, selected.gravity, selected.fg].map((v) => this._gravity(v)).join(" → "))}
+        ${row(this._t("attenuation"), this._percent(selected.attenuation, 0))}
+        ${range ? row(this._t("temperature"), `${this._temp(selected.temperature, selected.tempUnit)} (${range})`) : ""}
+        ${selected.battery != null ? row(this._t("battery"), this._percent(selected.battery, 0)) : ""}
+      </div>`;
+    return `<div class="grid">${shown.map(tank).join("")}</div>${this._fold("tank-detail", selected.name, detail)}`;
   }
 
   _journalBody(batches, primary, cfg) {
-    if (!primary) return `<div class="empty">${esc(this._t("empty"))}</div>`;
-    const u = cfg.unit_gravity;
-    const curIdx = Math.max(0, STAGE_ORDER.indexOf(primary.stage));
-    const fillPct = Math.round((curIdx / (STAGE_ORDER.length - 1)) * 80);
-    const timeline = `<div class="tile">
-      <div class="curve-head"><strong>${esc(this._t("stage_progress"))}</strong><span style="color:var(--amber)">${curIdx + 1} / ${STAGE_ORDER.length}</span></div>
+    const current = BREW_STAGES.indexOf(primary.stage);
+    const step = (s, i) => {
+      const cls = i < current ? "done" : i === current ? "cur" : "";
+      return `<div class="tl-step ${cls}"><div class="tl-dot">${i < current ? "✓" : i === current ? "•" : ""}</div><span class="tl-lbl">${esc(this._t(`stage_${s}`))}</span></div>`;
+    };
+    // Without its stage, a batch has no timeline.
+    const timeline =
+      current < 0
+        ? ""
+        : `<div class="tile">
+      <div class="curve-head"><strong>${esc(this._t("stage_progress"))}</strong><span class="tl-count">${current + 1} / ${BREW_STAGES.length}</span></div>
       <div class="tl-row">
-        <div class="tl-track"></div><div class="tl-fill" style="width:${fillPct}%"></div>
-        ${STAGE_ORDER.map((s, i) => {
-          const cls = i < curIdx ? "done" : i === curIdx ? "cur" : "";
-          return `<div class="tl-step ${cls}"><div class="tl-dot">${i < curIdx ? "✓" : i === curIdx ? "•" : ""}</div><span class="tl-lbl">${esc(this._t(`stage_${s}`))}</span></div>`;
-        }).join("")}
+        <div class="tl-track"></div><div class="tl-fill" style="width:${(current / (BREW_STAGES.length - 1)) * 80}%"></div>
+        ${BREW_STAGES.map(step).join("")}
       </div>
     </div>`;
+    const attenuation = primary.attenuation == null ? "" : `${this._t("attenuation")} ${this._percent(primary.attenuation, 0)}`;
     const kpis = `<div class="kpis two">
-      <div class="tile"><div class="kpi-label">${esc(this._t("gravity"))}</div><div class="kpi-val">${esc(formatGravity(primary.gravity, u))}</div><div class="kpi-sub">${esc(this._t("attenuation"))} ${primary.attenuation != null ? `${primary.attenuation} %` : "—"}</div></div>
-      <div class="tile"><div class="kpi-label">${esc(this._t("abv_est"))}</div><div class="kpi-val accent">${primary.abv != null ? `${primary.abv.toFixed(1)} %` : "—"}</div><div class="kpi-sub">${primary.temperature != null ? `${primary.temperature.toFixed(1)} °C` : "—"}</div></div>
+      ${this._kpi(this._t("gravity"), this._gravity(primary.gravity), attenuation)}
+      ${cfg.show_abv ? this._abvKpi(primary, primary.temperature == null ? "" : this._temp(primary.temperature, primary.tempUnit)) : this._kpi(this._t("temperature"), this._temp(primary.temperature, primary.tempUnit), this._range(primary))}
     </div>`;
-    const curveOpen = this._openFolds.has("journal-curve");
-    const curveFold = cfg.show_curve
-      ? `<button type="button" class="fold-btn" data-fold="journal-curve" aria-expanded="${curveOpen}"><span>${esc(this._t("curve_7d"))}</span>${svgPath(BEER_ICONS.chevron)}</button>
-         ${curveOpen ? `<div class="tile">${this._curveSvg(primary)}</div>` : ""}`
-      : "";
-    const past = batches.filter((b) => b.id !== primary.id);
-    const pastOpen = this._openFolds.has("journal-past");
-    const pastFold =
-      cfg.show_batches && past.length
-        ? `<button type="button" class="fold-btn" data-fold="journal-past" aria-expanded="${pastOpen}"><span>${esc(this._t("other_batches"))} (${past.length})</span>${svgPath(BEER_ICONS.chevron)}</button>
-           ${
-             pastOpen
-               ? `<div class="list">${past
-                   .map(
-                     (b) => `<div class="tile tone-${b.tone}"><div class="tile-top"><span class="tile-name">${esc(b.name)}</span><span class="sbadge">${esc(this._t(`stage_${b.stage}`))}</span></div><div class="tile-sub">${b.abv != null ? `${b.abv.toFixed(1)} %` : "—"} · ${esc(formatGravity(b.gravity, u))}</div></div>`,
-                   )
-                   .join("")}</div>`
-               : ""
-           }`
+    const curve = cfg.show_curve ? this._fold("journal-curve", this._t("curve_7d"), () => `<div class="tile"><div class="curve-head">${this._curveHead()}</div>${this._curveSvg(primary)}</div>`) : "";
+    const others = batches.filter((b) => b.id !== primary.id);
+    const list =
+      cfg.show_batches && others.length
+        ? this._fold("journal-past", `${this._t("other_batches")} (${others.length})`, () => `<div class="list">${others.map((b) => this._batchTile(b)).join("")}</div>`)
         : "";
-    return `${timeline}${kpis}${curveFold}${pastFold}`;
+    return `${timeline}${kpis}${curve}${list}`;
+  }
+
+  // Under the title: what is wrong, or else the day and the alcohol.
+  _subtitle(b, title) {
+    if (!b) return this._t("empty");
+    const parts = b.tone === "alert" && b.name !== title ? [b.name] : [];
+    if (b.alertTemp) parts.push(this._temp(b.temperature, b.tempUnit));
+    if (b.alertBatt) parts.push(`${this._t("battery")} ${this._percent(b.battery, 0)}`);
+    if (b.tone === "alert") return parts.join(" · ");
+    if (b.day != null) parts.push(this._day(b));
+    if (this._config.show_abv && b.abv != null) parts.push(`${this._t("abv_est")} ${this._percent(b.abv)}`);
+    if (!parts.length) parts.push(b.gravity == null ? b.name : `${this._t("gravity")} ${this._gravity(b.gravity)}`);
+    return parts.join(" · ");
   }
 
   _render() {
@@ -308,13 +381,11 @@ export class BeerCard extends HTMLElement {
     const primary = summary.primary;
 
     const title = cfg.title || (cfg.layout === "journal" && primary ? primary.name : this._t("card_title"));
-    const sub = primary
-      ? `${this._plural(primary.day, "day_one", "day_other")}${primary.abv != null ? ` · ${primary.abv.toFixed(1)} % ABV` : ""}`
-      : this._t("empty");
+    const sub = this._subtitle(primary, title);
     const pillTxt = this._t(summary.statusKey);
 
     const header = `<header class="banner${night ? " night" : ""}${cfg.illustration ? "" : " plain"} tone-${summary.tone}">
-      ${cfg.illustration ? `${beerScene({ layout: cfg.layout, night, tone: summary.tone, animate: cfg.animations, uid: this._uid })}<div class="scrim"></div>` : ""}
+      ${cfg.illustration ? `${beerScene({ layout: cfg.layout, night, tone: summary.tone, tones: batches.map((b) => b.tone), animate: cfg.animations && !REDUCED?.matches, uid: this._uid })}<div class="scrim"></div>` : ""}
       <div class="head">
         <div class="badge">${svgPath(BEER_ICONS.mug)}</div>
         <div class="titles">
@@ -327,12 +398,8 @@ export class BeerCard extends HTMLElement {
 
     let body = "";
     if (!this.mini || this.open) {
-      const inner =
-        cfg.layout === "tanks"
-          ? this._tanksBody(batches, primary, cfg)
-          : cfg.layout === "journal"
-            ? this._journalBody(batches, primary, cfg)
-            : this._cellarBody(batches, primary, cfg);
+      const draw = { cellar: "_cellarBody", tanks: "_tanksBody", journal: "_journalBody" }[cfg.layout];
+      const inner = primary ? this[draw](batches, primary, cfg) : `<div class="empty">${esc(this._t("empty"))}</div>`;
       body = `<div class="body">${inner}</div>`;
     }
 
