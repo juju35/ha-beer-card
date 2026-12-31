@@ -1,0 +1,9 @@
+import "./card-picker.js";
+import "./beer/i18n/strings.js";
+import "./beer/model.js";
+import "./beer/styles.js";
+import "./beer/scene.js";
+import "./beer/card.js";
+import "./beer/mini.js";
+import "./beer/editor.js";
+import "./beer/register.js";
