@@ -220,7 +220,7 @@ animations: true
 | `show_batches` | both | `true` | Every batch; `false` keeps the one that comes first |
 | `illustration` | both | `true` | The illustrated header; `false` for a classic header with a round icon |
 | `illustration_theme` | both | `auto` | `auto` (night with a dark theme, day with a light theme), `day` or `night` |
-| `animations` | both | `true` | The bubbles and the lights of the fermenters |
+| `animations` | both | `true` | The bubbles and the lights of the fermenters. `false` stops everything that moves in this card, its transitions too |
 | `zoom` | mini | `true` | Detail button at the top right: unfolds the full card and back (`false` removes it) |
 
 ## Screenshots
