@@ -59,7 +59,7 @@ The cards show **what your sensors and your options give**, and nothing else: wi
 ### Home Brewery Mini
 
 - The same header, alone
-- A detail button that unfolds the full card; a click anywhere outside folds it back
+- A detail button that unfolds the full card, and folds it back
 
 ## Supported integrations
 
