@@ -64,7 +64,7 @@ export class BeerCard extends HTMLElement {
     this._onOutside = (ev) => {
       const path = ev.composedPath();
       if (!(this.open || this._openFolds.size) || path.includes(this)) return;
-      keepInPlace(path[0], () => {
+      keepInPlace(this, path[0], () => {
         this.open = false;
         this._openFolds.clear();
         this._render();
@@ -143,26 +143,35 @@ export class BeerCard extends HTMLElement {
     this._openFolds.clear();
   }
 
-  _fill(className, html) {
-    const content = `${className}\n${html}`;
-    if (content === this._content) return false;
-    this._content = content;
+  // Four parts, each written again only when it changes: a new figure in the body leaves the scene, and its animations,
+  // alone. `look` is the class of the header, `art` its scene, `head` its title and buttons, `body` what is below.
+  _fill(className, parts) {
+    const before = this._content ?? {};
+    const after = { className, ...parts };
+    if (Object.keys(after).every((k) => after[k] === before[k])) return false;
+    this._content = after;
     let card = this.shadowRoot.querySelector("ha-card");
     if (!card) {
-      this.shadowRoot.innerHTML = `<style>${BEER_CSS}</style><ha-card class="${className}">${html}</ha-card>`;
+      const part = (name) => `<div class="part" data-part="${name}"></div>`;
+      this.shadowRoot.innerHTML = `<style>.part { display: contents; }${BEER_CSS}</style><ha-card><header>${part("art")}${part("head")}</header>${part("body")}</ha-card>`;
       card = this.shadowRoot.querySelector("ha-card");
       card.addEventListener("click", (ev) => this._onClick(ev));
-      return true;
     }
-    // The buttons are written again: the one that had the focus gets it back.
+    // A button written again: the one that had the focus gets it back, or the one now in its place.
+    const FOCUSABLE = "button, [tabindex]";
     const focused = this.shadowRoot.activeElement;
-    const key = focused && ["fold", "batch"].find((k) => focused.dataset[k] != null);
-    const value = key && focused.dataset[key];
-    const zoom = focused?.classList.contains("zoom");
-    card.className = className;
-    card.innerHTML = html;
-    if (zoom) card.querySelector(".zoom")?.focus({ preventScroll: true });
-    else if (key) [...card.querySelectorAll(`[data-${key}]`)].find((el) => el.dataset[key] === value)?.focus({ preventScroll: true });
+    const at = focused ? [...card.querySelectorAll(FOCUSABLE)].indexOf(focused) : -1;
+    const key = (el) => `${el.getAttribute("class")}|${JSON.stringify(el.dataset)}`;
+    if (className !== before.className) card.className = className;
+    if (after.look !== before.look) card.querySelector("header").className = after.look;
+    for (const name of ["art", "head", "body"]) {
+      if (after[name] !== before[name]) card.querySelector(`[data-part="${name}"]`).innerHTML = after[name];
+    }
+    if (at >= 0 && !focused.isConnected) {
+      const all = [...card.querySelectorAll(FOCUSABLE)];
+      const same = all.find((el) => key(el) === key(focused));
+      (same || all[Math.min(at, all.length - 1)])?.focus({ preventScroll: true });
+    }
     return true;
   }
 
@@ -410,17 +419,16 @@ export class BeerCard extends HTMLElement {
     const sub = this._subtitle(primary, title);
     const pillTxt = this._t(summary.statusKey);
 
-    const header = `<header class="banner${night ? " night" : ""}${cfg.illustration ? "" : " plain"} tone-${summary.tone}">
-      ${cfg.illustration ? `${beerScene({ layout: cfg.layout, night, tone: summary.tone, tones: batches.map((b) => b.tone), animate: cfg.animations && !REDUCED?.matches, uid: this._uid })}<div class="scrim"></div>` : ""}
-      <div class="head">
+    const look = `banner${night ? " night" : ""}${cfg.illustration ? "" : " plain"} tone-${summary.tone}`;
+    const art = cfg.illustration ? `${beerScene({ layout: cfg.layout, night, tone: summary.tone, tones: batches.map((b) => b.tone), animate: cfg.animations && !REDUCED?.matches, uid: this._uid })}<div class="scrim"></div>` : "";
+    const head = `<div class="head">
         <div class="badge">${svgPath(BEER_ICONS.mug)}</div>
         <div class="titles">
           <div class="trow"><span class="name">${esc(title)}</span><span class="pill"><span class="dot"></span>${esc(pillTxt)}</span></div>
           <div class="sub">${esc(sub)}</div>
         </div>
       </div>
-      ${this.mini && cfg.zoom ? zoomButton(this.open, (k) => this._t(k)) : ""}
-    </header>`;
+      ${this.mini && cfg.zoom ? zoomButton(this.open, (k) => this._t(k)) : ""}`;
 
     let body = "";
     if (!this.mini || this.open) {
@@ -430,6 +438,6 @@ export class BeerCard extends HTMLElement {
     }
 
     const cls = `${dark ? "dark" : ""} tone-${summary.tone}`.trim();
-    this._fill(cls, `${header}${body}`);
+    this._fill(cls, { look, art, head, body });
   }
 }
