@@ -4,6 +4,7 @@ import "./beer/model.js";
 import "./beer/history.js";
 import "./beer/styles.js";
 import "./beer/scene.js";
+import "./beer/keep-in-place.js";
 import "./beer/card.js";
 import "./beer/mini.js";
 import "./beer/editor.js";

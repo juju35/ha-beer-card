@@ -1,3 +1,4 @@
+import { keepInPlace } from "./keep-in-place.js";
 import { BEER_ICONS, beerScene, svgPath, zoomButton } from "./scene.js";
 import { BEER_CSS } from "./styles.js";
 import { batchEntities, BREW_STAGES, cardSummary, discoverBatches, findBatches, gravityIn, normalizeConfig, statusKey, toSg } from "./model.js";
@@ -61,10 +62,13 @@ export class BeerCard extends HTMLElement {
     this._openFolds = new Set();
     this.open = false;
     this._onOutside = (ev) => {
-      if (this._openFolds.size && !ev.composedPath().includes(this)) {
+      const path = ev.composedPath();
+      if (!(this.open || this._openFolds.size) || path.includes(this)) return;
+      keepInPlace(path[0], () => {
+        this.open = false;
         this._openFolds.clear();
         this._render();
-      }
+      });
     };
   }
 
@@ -109,7 +113,8 @@ export class BeerCard extends HTMLElement {
   }
 
   connectedCallback() {
-    document.addEventListener("click", this._onOutside);
+    // Captured: the buttons of the other cards keep their clicks to themselves.
+    document.addEventListener("click", this._onOutside, true);
     // The day of a batch, and its history asked again, while the card is on screen.
     this._timer = setInterval(() => this._visible && this._render(), 60_000);
     watchHistory(this);
@@ -127,7 +132,7 @@ export class BeerCard extends HTMLElement {
 
   // Back on the page, the card is folded again.
   disconnectedCallback() {
-    document.removeEventListener("click", this._onOutside);
+    document.removeEventListener("click", this._onOutside, true);
     clearInterval(this._timer);
     this._timer = null;
     unwatchHistory(this);
