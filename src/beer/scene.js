@@ -34,7 +34,7 @@ export function beerScene({ layout, night, tone, tones = [tone], animate, uid })
     const steelD = night ? "#2c3440" : "#5c6673";
     const led = (i) => LED[tones[i]] || LED.idle;
     const pulse = (i) => (animate && (tones[i] === "fermenting" || tones[i] === "alert") ? `<animate attributeName="opacity" values="1;0.35;1" dur="1.5s" repeatCount="indefinite"/>` : "");
-    return `<svg class="scene" viewBox="0 0 520 90" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+    return `<svg class="scene" viewBox="0 0 520 90" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
       <defs>
         <pattern id="${id("bt")}" width="16" height="8" patternUnits="userSpaceOnUse">
           <rect width="16" height="8" fill="${night ? "#1e252e" : "#9aa5b1"}"/>
@@ -90,7 +90,7 @@ export function beerScene({ layout, night, tone, tones = [tone], animate, uid })
     const celest = night
       ? `<circle cx="380" cy="18" r="5" fill="#e2e8f0"/><circle cx="330" cy="15" r="1" fill="#e2e8f0"/><circle cx="346" cy="22" r="1" fill="#cbd5e1"/>`
       : `<circle cx="381" cy="18" r="6" fill="#fde047"/>`;
-    return `<svg class="scene" viewBox="0 0 520 90" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+    return `<svg class="scene" viewBox="0 0 520 90" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
       <defs>
         <linearGradient id="${id("cs")}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${skyA}"/><stop offset="1" stop-color="${skyB}"/></linearGradient>
         <pattern id="${id("co")}" width="48" height="8" patternUnits="userSpaceOnUse">
@@ -144,7 +144,7 @@ export function beerScene({ layout, night, tone, tones = [tone], animate, uid })
     animate && active
       ? `<animateTransform attributeName="transform" type="translate" values="0 0;0 -9" dur="1.5s" begin="${delay}s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.9;0" dur="1.5s" begin="${delay}s" repeatCount="indefinite"/>`
       : "";
-  return `<svg class="scene" viewBox="0 0 520 90" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+  return `<svg class="scene" viewBox="0 0 520 90" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
     <defs>
       <pattern id="${id("ab")}" width="28" height="12" patternUnits="userSpaceOnUse">
         <rect width="28" height="12" fill="${night ? "#1e2228" : "#e9e1d4"}"/>

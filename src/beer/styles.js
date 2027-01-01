@@ -51,9 +51,10 @@ ha-card {
   display: block;
   pointer-events: none;
 }
+/* It stops above the ground bar, which keeps one plain colour: 8 px, and more once the scene is enlarged (over 520 px). */
 .banner .scrim {
   position: absolute;
-  inset: 0;
+  inset: 0 0 max(8px, 1.539cqw);
   background: linear-gradient(90deg, rgba(255,255,255,.95) 0%, rgba(255,255,255,.76) 44%, rgba(255,255,255,0) 68%);
   pointer-events: none;
 }
