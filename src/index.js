@@ -3,6 +3,7 @@ import "./beer/i18n/strings.js";
 import "./beer/model.js";
 import "./beer/history.js";
 import "./beer/styles.js";
+import "./beer/scene-kit.js";
 import "./beer/scene.js";
 import "./beer/keep-in-place.js";
 import "./beer/card.js";

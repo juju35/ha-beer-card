@@ -45,21 +45,29 @@ ha-card {
 }
 .banner .scene {
   position: absolute;
-  inset: 0;
-  width: 100%;
+  inset: 0 0 auto auto;
+  width: max(100%, 520px);
   height: 90px;
   display: block;
   pointer-events: none;
 }
-/* It stops above the ground bar, which keeps one plain colour: 8 px, and more once the scene is enlarged (over 520 px). */
+/* On a narrow card, what stands at the left of the scene would pass under the title; then what matters moves to the right. */
+@container beercard (max-width: 480px) {
+  .scene .wide { display: none; }
+}
+@container beercard (max-width: 420px) {
+  .scene .far { display: none; }
+  .scene .near { transform: translateX(24px); }
+}
+/* It stops above the ground bar, which keeps one plain colour. */
 .banner .scrim {
   position: absolute;
-  inset: 0 0 max(8px, 1.539cqw);
-  background: linear-gradient(90deg, rgba(255,255,255,.95) 0%, rgba(255,255,255,.76) 44%, rgba(255,255,255,0) 68%);
+  inset: 0 0 8px;
+  background: linear-gradient(90deg, rgba(255,255,255,.95) 0%, rgba(255,255,255,.8) 38%, rgba(255,255,255,0) 62%);
   pointer-events: none;
 }
 .banner.night .scrim {
-  background: linear-gradient(90deg, rgba(28,33,40,.95) 0%, rgba(28,33,40,.76) 44%, rgba(28,33,40,0) 68%);
+  background: linear-gradient(90deg, rgba(28,33,40,.95) 0%, rgba(28,33,40,.8) 38%, rgba(28,33,40,0) 62%);
 }
 .banner.plain {
   height: auto;

@@ -44,6 +44,7 @@ The cards show **what your sensors and your options give**, and nothing else: wi
 - Visual editor for both cards
 - Light and dark themes, `prefers-reduced-motion` honoured (everything stays still)
 - French, English, German, Spanish, Serbian (Cyrillic and Latin), Italian, Dutch, European Portuguese, Polish, Romanian, Danish, Swedish, Bulgarian, Russian, Ukrainian, Hungarian, Slovak, Czech, Slovenian, Latvian and Greek
+- **A header that follows the batches**: a copper brewhouse, where the dials show the temperature of the first two batches, the lamps their state, and steam rises while they ferment
 - No external dependency: the scenes and the icons are drawn in SVG
 
 ### Home Brewery
@@ -226,17 +227,11 @@ animations: true
 
 ### Animations
 
-CO₂ rises in the carboy while a batch ferments:
+Steam rises from a kettle while its batch ferments:
 
 | Light | Dark |
 |---|---|
-| <img src="https://raw.githubusercontent.com/juju35/ha-beer-card/main/screenshots/banner-cellar.gif" alt="cellar header animation" width="400"> | <img src="https://raw.githubusercontent.com/juju35/ha-beer-card/main/screenshots/banner-cellar-dark.gif" alt="cellar header animation, dark theme" width="400"> |
-
-In the workshop, each of the first two batches has its fermenter; its light has the colour of the batch, and blinks while it ferments or needs a look:
-
-| Light | Dark |
-|---|---|
-| <img src="https://raw.githubusercontent.com/juju35/ha-beer-card/main/screenshots/banner-tanks.gif" alt="workshop header animation" width="400"> | <img src="https://raw.githubusercontent.com/juju35/ha-beer-card/main/screenshots/banner-tanks-dark.gif" alt="workshop header animation, dark theme" width="400"> |
+| <img src="https://raw.githubusercontent.com/juju35/ha-beer-card/main/screenshots/banner-cellar.gif" alt="header animation" width="400"> | <img src="https://raw.githubusercontent.com/juju35/ha-beer-card/main/screenshots/banner-cellar-dark.gif" alt="header animation, dark theme" width="400"> |
 
 ### Home Brewery
 

@@ -43,17 +43,26 @@ test("charter: no filled buttons, 10 px tiles, 90 px banner, 40 px badge", () =>
   assert.ok(badgeSizeOk, "header pastille must be 40x40 px");
 });
 
-test("scenes render for all 3 layouts in day and night without round halos", () => {
-  for (const layout of ["cellar", "tanks", "journal"]) {
-    for (const night of [false, true]) {
-      const svg = beerScene({ layout, night, tone: "fermenting", animate: true, uid: "t1" });
-      assert.ok(svg.includes('viewBox="0 0 520 90"'), `${layout} night=${night}`);
-      assert.ok(!svg.includes("radialGradient"), `${layout} must not use round halo radialGradient`);
-    }
+test("the scene is drawn by day and by night, without round halos, and with ids of its own", () => {
+  for (const night of [false, true]) {
+    const state = { night, kettles: [{ temperature: 20, lamp: "fermenting" }, { temperature: null, lamp: "idle" }], animate: true };
+    const svg = beerScene({ ...state, uid: "t1" });
+    assert.ok(svg.includes('viewBox="0 0 520 90"') && svg.includes('id="t1sky"'));
+    assert.ok(!svg.includes("radialGradient"));
+    assert.ok(!/undefined|NaN|@/.test(svg));
+    assert.ok(!beerScene({ ...state, uid: "t2" }).includes('"t1'));
   }
+});
+
+test("the scene follows what the card knows", () => {
+  const scene = (state) => beerScene({ night: false, uid: "t1", kettles: [{ temperature: 20, lamp: "fermenting" }], animate: true, ...state });
+  assert.ok(scene().includes("<animate") && !scene({ animate: false }).includes("<animate"));
+  assert.ok(scene().includes("#f0a030") && scene({ kettles: [{ temperature: 30, lamp: "alert" }] }).includes("#ef4444"));
+  assert.notEqual(scene(), scene({ kettles: [{ temperature: 4, lamp: "fermenting" }] }));
+  assert.ok(!/NaN|undefined/.test(scene({ kettles: [] })));
 });
 
 test("the ground bar keeps one plain colour: the veil behind the title stops above it", () => {
   const veil = mod.BEER_CSS.match(/\.banner \.scrim \{([^}]*)\}/)[1];
-  assert.match(veil, /inset: 0 0 max\(8px, 1\.539cqw\)/);
+  assert.match(veil, /inset: 0 0 8px;/);
 });

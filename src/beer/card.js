@@ -7,6 +7,9 @@ import { STRINGS } from "./i18n/strings.js";
 
 export const beerWords = (h) => STRINGS[h?.language] || STRINGS[h?.language?.split("-")[0]] || STRINGS.en;
 
+// A temperature in whole °C, for the drawing of the header.
+const celsius = (value, unit) => (value == null ? null : Math.round(/F/i.test(unit) ? (value - 32) / 1.8 : value));
+
 const esc = (v) =>
   String(v ?? "")
     .replaceAll("&", "&amp;")
@@ -420,7 +423,7 @@ export class BeerCard extends HTMLElement {
     const pillTxt = this._t(summary.statusKey);
 
     const look = `banner${night ? " night" : ""}${cfg.illustration ? "" : " plain"} tone-${summary.tone}`;
-    const art = cfg.illustration ? `${beerScene({ layout: cfg.layout, night, tone: summary.tone, tones: batches.map((b) => b.tone), animate: cfg.animations && !REDUCED?.matches, uid: this._uid })}<div class="scrim"></div>` : "";
+    const art = cfg.illustration ? `${beerScene({ night, uid: this._uid, kettles: batches.slice(0, 2).map((b) => ({ temperature: celsius(b.temperature, b.tempUnit), lamp: b.tone })), animate: cfg.animations && !REDUCED?.matches })}<div class="scrim"></div>` : "";
     const head = `<div class="head">
         <div class="badge">${svgPath(BEER_ICONS.mug)}</div>
         <div class="titles">

@@ -33,5 +33,4 @@ export const SHOTS = [
 export const GIFS = [
   // CO2 rises in the carboy; the light of each fermenter at work blinks.
   { name: "banner-cellar", tag: "beer-card", width: 480, banner: true, config: { batches: BATCHES } },
-  { name: "banner-tanks", tag: "beer-card", width: 480, banner: true, config: { layout: "tanks", batches: [IPA, SAISON] } },
 ];
