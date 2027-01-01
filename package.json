@@ -1,6 +1,6 @@
 {
   "name": "ha-beer-card",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Lovelace card for home brewing in Home Assistant: batches, gravity, temperature curves and estimated alcohol content",
   "repository": {
     "type": "git",
