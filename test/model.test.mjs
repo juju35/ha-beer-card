@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mod } from "./source.mjs";
 
-const { calcAbv, calcAttenuation, calcProgress, gravityIn, toSg, dayOf, discoverBatches, cardSummary, historyPoints, normalizeConfig } = mod;
+const {
+  batchEntities,
+  findBatches, calcAbv, calcAttenuation, calcProgress, gravityIn, toSg, dayOf, discoverBatches, cardSummary, historyPoints, normalizeConfig } = mod;
 
 const NOW = new Date(2026, 11, 19, 18).getTime();
 const st = (state, friendly_name, attributes = {}) => ({ state: String(state), attributes: { ...(friendly_name ? { friendly_name } : {}), ...attributes } });
@@ -129,4 +131,9 @@ test("history: real readings only, held to now, thinned out", () => {
 test("normalizeConfig validates the options", () => {
   const cfg = normalizeConfig({ layout: "invalid", unit_gravity: "brix", zoom: false, temp_min: 18 });
   assert.deepEqual([cfg.layout, cfg.unit_gravity, cfg.zoom, cfg.temp_min], ["cellar", "brix", false, 18]);
+});
+
+test("a sensor named after its beer is followed", () => {
+  const hass = { entities: {}, states: { "sensor.ipa_sg": { state: "1.050", attributes: { friendly_name: "IPA SG" } } } };
+  assert.deepEqual(findBatches(hass).flatMap(batchEntities), ["sensor.ipa_sg"]);
 });
