@@ -1,5 +1,17 @@
 import { beerWords } from "./card.js";
 
+const EDITOR_DEFAULTS = {
+  layout: "cellar",
+  unit_gravity: "sg",
+  illustration: true,
+  illustration_theme: "auto",
+  animations: true,
+  show_abv: true,
+  show_curve: true,
+  show_batches: true,
+  zoom: true,
+};
+
 export class BeerCardEditor extends HTMLElement {
   set hass(h) {
     this._hass = h;
@@ -12,6 +24,15 @@ export class BeerCardEditor extends HTMLElement {
     this.render();
   }
 
+  // Only what differs from the defaults is written in the card's YAML.
+  _changed(value) {
+    const config = { ...this._config, ...value };
+    for (const [key, v] of Object.entries(config)) {
+      if (!(key in this._config) && (v === "" || v == null || v === EDITOR_DEFAULTS[key])) delete config[key];
+    }
+    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+  }
+
   render() {
     if (!this._hass || !this._config) return;
     this._lastLang = this._hass.language;
@@ -19,29 +40,13 @@ export class BeerCardEditor extends HTMLElement {
     if (!this.form) {
       this.form = document.createElement("ha-form");
       this.append(this.form);
-      this.form.addEventListener("value-changed", (e) =>
-        this.dispatchEvent(
-          new CustomEvent("config-changed", {
-            detail: { config: { ...this._config, ...e.detail.value } },
-            bubbles: true,
-            composed: true,
-          }),
-        ),
-      );
+      this.form.addEventListener("value-changed", (e) => {
+        e.stopPropagation();
+        this._changed(e.detail.value);
+      });
     }
     this.form.hass = this._hass;
-    this.form.data = {
-      layout: "cellar",
-      unit_gravity: "sg",
-      illustration: true,
-      illustration_theme: "auto",
-      animations: true,
-      show_abv: true,
-      show_curve: true,
-      show_batches: true,
-      ...(this.mini ? { zoom: true } : {}),
-      ...this._config,
-    };
+    this.form.data = { ...EDITOR_DEFAULTS, ...this._config };
     this.form.computeLabel = (field) => t[`ed_${field.name}`] || t[field.name] || field.name;
     const select = (name, values, prefix = "") => ({
       name,

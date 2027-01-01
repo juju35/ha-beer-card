@@ -147,11 +147,21 @@ function discover(hass, explicit) {
 }
 
 // The batches of the options, or the ones found from the sensors.
-export function discoverBatches(hass, config = {}, now = Date.now()) {
-  const written = Array.isArray(config.batches) ? config.batches.filter((b) => b && typeof b === "object") : [];
-  const entities = Array.isArray(config.entities) && config.entities.length ? config.entities : null;
-  const raw = written.length ? written : discover(hass, entities);
-  return raw.map((b, idx) => normalizeBatch(b, hass, idx, config, now));
+const writtenBatches = (config) => (Array.isArray(config.batches) ? config.batches.filter((b) => b && typeof b === "object") : []);
+
+// The batches as written, or the sensors that make each of them: what does not change from one reading to the next.
+export function findBatches(hass, config = {}) {
+  const written = writtenBatches(config);
+  if (written.length) return written;
+  return discover(hass, Array.isArray(config.entities) && config.entities.length ? config.entities : null);
+}
+
+// Every entity a batch reads.
+export const batchEntities = (b) =>
+  [b.gravity_entity, b.temperature_entity, b.battery_entity, b.og, b.fg, b.start, b.stage].filter((v) => typeof v === "string" && ENTITY.test(v));
+
+export function discoverBatches(hass, config = {}, now = Date.now(), found = findBatches(hass, config)) {
+  return found.map((b, idx) => normalizeBatch(b, hass, idx, config, now));
 }
 
 function normalizeBatch(raw, hass, idx, config, now) {

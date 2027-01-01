@@ -1,6 +1,6 @@
 import { BEER_ICONS, beerScene, svgPath, zoomButton } from "./scene.js";
 import { BEER_CSS } from "./styles.js";
-import { BREW_STAGES, cardSummary, discoverBatches, gravityIn, normalizeConfig, statusKey, toSg } from "./model.js";
+import { batchEntities, BREW_STAGES, cardSummary, discoverBatches, findBatches, gravityIn, normalizeConfig, statusKey, toSg } from "./model.js";
 import { ensureHistory, historyOf, historyPoints, unwatchHistory, watchHistory } from "./history.js";
 import { STRINGS } from "./i18n/strings.js";
 
@@ -77,21 +77,15 @@ export class BeerCard extends HTMLElement {
     this._render();
   }
 
-  _beerSources(h) {
-    const cfg = this._config;
-    if (Array.isArray(cfg.batches) && cfg.batches.length) {
-      return cfg.batches.flatMap((b) =>
-        b ? [b.gravity_entity, b.temperature_entity, b.battery_entity, b.og, b.fg, b.start, b.stage].filter((v) => typeof v === "string" && v.includes(".")) : [],
-      );
-    }
-    if (Array.isArray(cfg.entities) && cfg.entities.length) {
-      return cfg.entities.map((e) => (typeof e === "string" ? e : e?.entity)).filter(Boolean);
-    }
+  // The batches found are kept: the sensors are searched again when the registry changes, or after 5 s.
+  _sources() {
+    const hass = this._hass;
+    if (!hass) return findBatches(null, this._config);
     const now = Date.now();
-    if (!this._found || this._foundReg !== h?.entities || now - this._foundAt >= 5000) {
-      this._foundReg = h?.entities;
+    if (!this._found || this._foundReg !== hass?.entities || now - this._foundAt >= 5000) {
+      this._foundReg = hass?.entities;
       this._foundAt = now;
-      this._found = Object.keys(h?.states || {}).filter((id) => /(gravity|hydrometer|tilt|rapt|plaato|ispindel|ferment|beer)/i.test(id));
+      this._found = findBatches(hass, this._config);
     }
     return this._found;
   }
@@ -99,7 +93,7 @@ export class BeerCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (!this._config) return;
-    const ids = this._beerSources(hass);
+    const ids = this._sources().flatMap(batchEntities);
     const sig = [hass?.language, Boolean(hass?.themes?.darkMode), ...ids.map((id) => hass?.states?.[id])];
     if (this._hassSig && sig.length === this._hassSig.length && sig.every((v, i) => v === this._hassSig[i])) return;
     this._hassSig = sig;
@@ -116,13 +110,15 @@ export class BeerCard extends HTMLElement {
 
   connectedCallback() {
     document.addEventListener("click", this._onOutside);
-    // The day of a batch, and its history asked again.
-    this._timer = setInterval(() => this._render(), 60_000);
+    // The day of a batch, and its history asked again, while the card is on screen.
+    this._timer = setInterval(() => this._visible && this._render(), 60_000);
     watchHistory(this);
     if (typeof IntersectionObserver === "function") {
       this._io = new IntersectionObserver((entries) => {
-        this._visible = entries.at(-1).isIntersecting;
-        if (this._visible) this._render();
+        const seen = entries.at(-1).isIntersecting;
+        if (seen === this._visible) return;
+        this._visible = seen;
+        if (seen) this._render();
       });
       this._io.observe(this);
     } else this._visible = true;
@@ -401,7 +397,7 @@ export class BeerCard extends HTMLElement {
     const hass = this._hass || { language: "en", states: {}, themes: { darkMode: false } };
     const dark = Boolean(hass.themes?.darkMode);
     const night = cfg.illustration_theme === "auto" ? dark : cfg.illustration_theme === "night";
-    const batches = discoverBatches(hass, cfg);
+    const batches = discoverBatches(hass, cfg, Date.now(), this._sources());
     const summary = cardSummary(batches);
     const primary = summary.primary;
 
