@@ -2,6 +2,7 @@
 // of the page. Asked again every 10 minutes, while a curve is shown.
 export const WEEK_MS = 7 * 86_400_000;
 const HISTORY_TTL = 600_000;
+const RETRY_DELAY = 60_000;
 const BUCKETS = 84; // one point every two hours
 
 const beerHistory = {
@@ -18,7 +19,7 @@ export async function ensureHistory(hass, ids, now = Date.now()) {
   if (typeof hass?.callWS !== "function") return;
   const missing = [...new Set(ids)].filter((id) => {
     const d = beerHistory.data.get(id);
-    return !d || (!d.pending && now - d.at >= HISTORY_TTL);
+    return !d || (!d.pending && now >= d.refreshAt);
   });
   if (!missing.length) return;
   for (const id of missing) beerHistory.data.set(id, { at: now, rows: null, ...beerHistory.data.get(id), pending: true });
@@ -38,8 +39,16 @@ export async function ensureHistory(hass, ids, now = Date.now()) {
     // No recorder: the card says there is no history.
   }
   for (const id of missing) {
-    const rows = answer ? (answer[id] ?? []).map((r) => [(r.lu ?? r.lc) * 1000, r.s]) : (beerHistory.data.get(id).rows ?? []);
-    beerHistory.data.set(id, { at: now, rows, pending: false });
+    if (!answer) {
+      // Keep the original time axis when reusing the last successful readings.
+      const entry = beerHistory.data.get(id);
+      entry.rows ??= [];
+      entry.pending = false;
+      entry.refreshAt = now + RETRY_DELAY;
+      continue;
+    }
+    const rows = (answer[id] ?? []).map((r) => [(r.lu ?? r.lc) * 1000, r.s]);
+    beerHistory.data.set(id, { at: now, rows, pending: false, refreshAt: now + HISTORY_TTL });
   }
   for (const card of beerHistory.cards) card._render();
 }
