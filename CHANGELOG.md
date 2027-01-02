@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+- When the history cannot be read again, the curve keeps its own dates, and is asked again after a minute instead of ten
+
 ## 1.0.1 - 2027-01-01
 
 ### Fixes
